@@ -27,8 +27,12 @@ class Sound
  private:
   static void sdl_sound_callback(void *userdata, unsigned char *stream, int len);
 
+  bool _audio_open;
+  bool _audio_subsystem_initialized;
+
  protected:
-  virtual void open_sound(void);
+  virtual bool open_sound(void);
+  void close_sound(void);
   virtual void sound_callback(void *userdata, unsigned char *stream, int len) = 0;
 
  public:

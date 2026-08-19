@@ -48,10 +48,8 @@ class Sound3 : public Sound, public PIOCallbackInterface, public CTCCallbackInte
   typedef sndop_list_t::iterator iterator;
 
  private:
-  bool _playing;
   sndop_list_t _sndop_list;
-  sndop *_last_sndop;
-  sndop *_dummy_sndop;
+  double _last_freq;
 
  protected:
   void sound_callback(void *userdata, unsigned char *stream, int len);

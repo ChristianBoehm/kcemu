@@ -52,7 +52,7 @@ Sound3::sound_callback(void *userdata, unsigned char *stream, int len)
   if (counter == 0)
     {
       counter = cur;
-      memset(stream, 0, len);
+      memset(stream, 128, len);
       return;
     }
 
@@ -79,6 +79,7 @@ Sound3::sound_callback(void *userdata, unsigned char *stream, int len)
 
 	  //cout << a << " - " << op->_counter << " / " << op->_freq << endl;
 	  self->_sndop_list.pop_front();
+	  delete op;
 	  op = NULL;
 	  if (self->_sndop_list.size() > 0)
 	    op = *(self->_sndop_list.begin());
@@ -113,20 +114,24 @@ Sound3::Sound3(void)
 
 Sound3::~Sound3(void)
 {
-  delete _dummy_sndop;
+  close_sound();
+  while (!_sndop_list.empty())
+    {
+      delete _sndop_list.front();
+      _sndop_list.pop_front();
+    }
 }
 
 void
 Sound3::init()
 {
-  open_sound();
+  if (!open_sound())
+    return;
 
   ctc->register_callback(0, this);
   pio->register_callback_B_out(this);
 
-  _playing = true;
-  _dummy_sndop = new sndop(0, 0);
-  _last_sndop = _dummy_sndop;
+  _last_freq = 0;
 }
 
 void
@@ -134,11 +139,13 @@ Sound3::start()
 {
   double freq = (1750000.0 / 2) / ctc->getTimerValue(0);
 
-  if (_last_sndop->_freq != freq)
+  if (_last_freq != freq)
     {
       //cout << "sound: start [1]: " << z80->getCounter() << endl;
-      _last_sndop = new sndop(z80->getCounter(), freq);
-      _sndop_list.push_back(_last_sndop);
+      lock();
+      _sndop_list.push_back(new sndop(z80->getCounter(), freq));
+      unlock();
+      _last_freq = freq;
     }
 }
 
@@ -146,11 +153,13 @@ void
 Sound3::stop()
 {
   //cout << "sound: stop [1]: " << z80->getCounter() << endl;
-  if (_last_sndop->_freq != 0)
+  if (_last_freq != 0)
     {
       //cout << "sound: stop [2]: " << z80->getCounter() << endl;
-      _last_sndop = new sndop(z80->getCounter(), 0);
-      _sndop_list.push_back(_last_sndop);
+      lock();
+      _sndop_list.push_back(new sndop(z80->getCounter(), 0));
+      unlock();
+      _last_freq = 0;
     }
 }
 
@@ -195,10 +204,12 @@ Sound3::ctc_callback_TC(int channel, long tc)
     case 0:
       freq = (1750000.0 / 2) / tc;
       //printf("%04xh: Sound3::cb_TC() - %10Ld - %12.2f\n", z80->getPC(), z80->getCounter(), freq);
-      if (_last_sndop->_freq != freq)
+      if (_last_freq != freq)
 	{
-	  _last_sndop = new sndop(z80->getCounter(), freq);
-	  _sndop_list.push_back(_last_sndop);
+	  lock();
+	  _sndop_list.push_back(new sndop(z80->getCounter(), freq));
+	  unlock();
+	  _last_freq = freq;
 	}
       break;
     default:

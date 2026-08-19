@@ -17,7 +17,6 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
-#include <stdio.h> // FIXME:
 #include <iomanip>
 
 #include "kc/system.h"
@@ -28,8 +27,6 @@
 
 #define SOUND_BUFFER_SIZE (1024)
 #define SOUND_SAMPLE_FREQ (44100)
-
-static FILE *_f;
 
 void
 Sound8::sound_callback(void *userdata, unsigned char *stream, int len)
@@ -69,6 +66,7 @@ Sound8::sound_callback(void *userdata, unsigned char *stream, int len)
 	{
 	  _val = op->_val;
 	  _sndop_list.pop_front();
+	  delete op;
 	  op = 0;
 	  if (_sndop_list.size() > 0)
 	    op = _sndop_list.front();
@@ -78,18 +76,22 @@ Sound8::sound_callback(void *userdata, unsigned char *stream, int len)
       _snd_cnt += 21;
     }
 
-  fwrite(stream, 1, len, _f);
 }
 
 Sound8::Sound8(void)
 {
-  _f = fopen("/tmp/lc80.wav", "wb");
+  _buf = 0;
 }
 
 Sound8::~Sound8(void)
 {
-  delete _buf;
-  fclose(_f);
+  close_sound();
+  delete[] _buf;
+  while (!_sndop_list.empty())
+    {
+      delete _sndop_list.front();
+      _sndop_list.pop_front();
+    }
 }
 
 void
@@ -102,9 +104,10 @@ Sound8::init(void)
 
   _buf = new long long[SND_BUF_SIZE];
 
-  pio->register_callback_B_out(this);
+  if (!open_sound())
+    return;
 
-  open_sound();
+  pio->register_callback_B_out(this);
 }
 
 void

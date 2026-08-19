@@ -21,6 +21,7 @@
 
 #if ENABLE_SOUND
 #include <SDL.h>
+#include <stdio.h>
 #endif /* ENABLE_SOUND */
 
 #include "kc/sound.h"
@@ -37,18 +38,47 @@ Sound::sdl_sound_callback(void *userdata, unsigned char *stream, int len)
 
 Sound::Sound(void)
 {
+  _audio_open = false;
+  _audio_subsystem_initialized = false;
 }
 
 Sound::~Sound(void)
 {
+  close_sound();
 }
 
 void
+Sound::close_sound(void)
+{
+#if ENABLE_SOUND
+  if (_audio_open)
+    {
+      SDL_CloseAudio();
+      _audio_open = false;
+    }
+  if (_audio_subsystem_initialized)
+    {
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+      _audio_subsystem_initialized = false;
+    }
+#endif /* ENABLE_SOUND */
+}
+
+bool
 Sound::open_sound(void)
 {
 #if ENABLE_SOUND
-  int ret;
   SDL_AudioSpec wanted, obtained;
+
+  if ((SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) == 0)
+    {
+      if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
+        {
+          fprintf(stderr, "Unable to initialize SDL audio: %s\n", SDL_GetError());
+          return false;
+        }
+      _audio_subsystem_initialized = true;
+    }
   
   wanted.freq = SOUND_SAMPLE_FREQ;
   wanted.format = AUDIO_U8;
@@ -57,20 +87,22 @@ Sound::open_sound(void)
   wanted.callback = sdl_sound_callback;
   wanted.userdata = this;
 
-  ret = SDL_OpenAudio(&wanted, &obtained);
+  if (SDL_OpenAudio(&wanted, &obtained) < 0)
+    {
+      fprintf(stderr, "Unable to open SDL audio: %s\n", SDL_GetError());
+      if (_audio_subsystem_initialized)
+        {
+          SDL_QuitSubSystem(SDL_INIT_AUDIO);
+          _audio_subsystem_initialized = false;
+        }
+      return false;
+    }
 
-#if 0
-  printf("ret = %d\n", ret);
-
-  printf("obtained.freq     = %d\n", obtained.freq);
-  printf("obtained.format   = %d\n", obtained.format);
-  printf("obtained.channels = %d\n", obtained.channels);
-  printf("obtained.samples  = %d\n", obtained.samples);
-  printf("obtained.silence  = %d\n", obtained.silence);
-  printf("obtained.size     = %d\n", obtained.size);
-#endif
-
+  _audio_open = true;
   SDL_PauseAudio(0);
+  return true;
+#else
+  return false;
 #endif /* ENABLE_SOUND */
 }
 
@@ -78,7 +110,8 @@ void
 Sound::lock(void)
 {
 #if ENABLE_SOUND
-  SDL_LockAudio();
+  if (_audio_open)
+    SDL_LockAudio();
 #endif
 }
 
@@ -86,6 +119,7 @@ void
 Sound::unlock(void)
 {
 #if ENABLE_SOUND
-  SDL_UnlockAudio();
+  if (_audio_open)
+    SDL_UnlockAudio();
 #endif
 }
